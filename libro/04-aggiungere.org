@@ -1,0 +1,228 @@
+#+title: Aggiungere
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+La distinta è quella del [[file:02-distinta.org][capitolo 2]], con due funzioni per scrivere meno:
+=bici-aggiungi= dà lo stato dopo dei fatti, e =bici-delta= ciò che un
+fatto cambia.
+
+#+begin_src emacs-lisp :results silent
+(defconst bici-distinta
+  (pcase-exhaustive
+      (arsenale-structure
+       (list (arsenale-item 'bici 2 '((ruota . 2) (telaio . 1)))
+             (arsenale-item 'ruota 3 '((cerchio . 1) (raggio . 36)))
+             (arsenale-item 'telaio 10)
+             (arsenale-item 'cerchio 7)
+             (arsenale-item 'raggio 5 nil 100)))
+    (`(ok ,distinta) distinta))
+  "La distinta della bicicletta.")
+
+(defun bici-aggiungi (stato &rest fatti)
+  "Lo stato dopo FATTI, aggiunti uno alla volta a STATO."
+  (seq-reduce
+   (lambda (stato fatto)
+     (car (arsenale-add bici-distinta stato (arsenale-fact-ledger fatto))))
+   fatti stato))
+
+(defun bici-delta (stato fatto)
+  "Ciò che FATTO, aggiunto a STATO, cambia negli ordini."
+  (nth 1 (arsenale-add bici-distinta stato (arsenale-fact-ledger fatto))))
+#+end_src
+
+* Dalla lista vuota
+
+L'operazione è una: =arsenale-add=. Prende uno stato e un libro di
+fatti, e dà lo stato dopo e ciò che cambia negli ordini. Lo stato da cui
+si parte è =arsenale-empty=, tre liste vuote.
+
+#+begin_src emacs-lisp
+(nth 1 (arsenale-add bici-distinta arsenale-empty
+                     (arsenale-fact-ledger '(need bici 10 30))))
+#+end_src
+
+#+RESULTS:
+: ((bici (30 . 10)) (cerchio (25 . 20)) (raggio (25 . 800)) (ruota (28 . 20)) (telaio (28 . 10)))
+
+Ogni quantità è alla data in cui l'ordine arriva. Dieci bici il 30
+vogliono venti ruote e dieci telai il 28, due giorni prima; le ruote
+vogliono venti cerchi e 720 raggi il 25, tre giorni prima; e i raggi
+vanno a centinaia. Ogni riga della distinta fa questo: moltiplica per
+una quantità e anticipa di un lead time.
+
+Stato, fatti e variazione sono dello stesso tipo, un libro. Per questo
+l'operazione è chiusa: ciò che esce si può sommare, togliere, aggiungere
+di nuovo.
+
+* Uno alla volta è tutto insieme
+
+Non c'è un calcolo «da capo» a parte. Due fatti aggiunti uno dopo
+l'altro lasciano lo stato dei due sommati e aggiunti in una volta:
+
+#+begin_src emacs-lisp :results silent
+(defun bici-stato (libro &optional stato)
+  "Lo stato dopo LIBRO, aggiunto a STATO o allo stato vuoto."
+  (car (arsenale-add bici-distinta (or stato arsenale-empty) libro)))
+#+end_src
+
+#+begin_src emacs-lisp
+(let ((a (arsenale-fact-ledger '(need bici 10 30)))
+      (b (arsenale-fact-ledger '(have ruota 30 0))))
+  (equal (bici-stato b (bici-stato a))
+         (bici-stato (arsenale-sum a b))))
+#+end_src
+
+#+RESULTS:
+: t
+
+Con due fatti è un esempio. Con tutti quelli che un generatore sa
+produrre è una legge, e =sinopia-law-check= risponde =nil= se tiene.
+Il generatore fa libri con quantità di tutti e due i segni, fabbisogni
+e scorte insieme:
+
+#+begin_src emacs-lisp :results silent
+(defconst bici-libri
+  (sinopia-gen-map
+   (lambda (voci)
+     (seq-reduce
+      (pcase-lambda (libro `(,articolo ,quantità ,data))
+        (arsenale-sum libro (arsenale-only articolo `((,data . ,quantità)))))
+      (seq-remove (lambda (voce) (= (nth 1 voce) 0)) voci)
+      arsenale-none))
+   (sinopia-gen-list
+    (sinopia-gen-tuple
+     (list (sinopia-gen-element '(bici ruota telaio raggio))
+           (sinopia-gen-integer)
+           (sinopia-gen-nat)))))
+  "Un generatore di libri sulla bicicletta.")
+#+end_src
+
+#+begin_src emacs-lisp
+(sinopia-law-check
+ (sinopia-law 'uno-alla-volta
+              "Due libri aggiunti uno dopo l'altro, o sommati e aggiunti."
+              (list bici-libri bici-libri)
+              (lambda (a b)
+                (equal (bici-stato b (bici-stato a))
+                       (bici-stato (arsenale-sum a b))))))
+#+end_src
+
+#+RESULTS:
+: nil
+
+* La scorta ferma il delta
+
+Con trenta ruote a scorta, le stesse dieci bici cambiano solo le bici e
+i telai. Sotto la ruota non si muove niente, e non viene nemmeno
+guardato.
+
+#+begin_src emacs-lisp
+(bici-delta (bici-aggiungi arsenale-empty '(have ruota 30 0))
+            '(need bici 10 30))
+#+end_src
+
+#+RESULTS:
+: ((bici (30 . 10)) (telaio (28 . 10)))
+
+* Il delta dipende dallo stato
+
+Altre dieci bici, per il giorno 40. Dal niente vorrebbero venti ruote.
+Qui ne restano dieci a scorta, e se ne ordinano dieci:
+
+#+begin_src emacs-lisp
+(bici-delta (bici-aggiungi arsenale-empty
+                           '(have ruota 30 0)
+                           '(need bici 10 30))
+            '(need bici 10 40))
+#+end_src
+
+#+RESULTS:
+: ((bici (40 . 10)) (cerchio (35 . 10)) (raggio (35 . 400)) (ruota (38 . 10)) (telaio (38 . 10)))
+
+* Un fatto sposta gli ordini degli altri
+
+Cinque bici per il giorno 8 prendono dieci ruote dalla scorta, prima
+delle altre. Le bici del 40 se ne trovano dieci in meno, e il loro
+ordine di ruote cresce: il delta di un fabbisogno del giorno 8 ha una
+riga al giorno 38.
+
+#+begin_src emacs-lisp
+(bici-delta (bici-aggiungi arsenale-empty
+                           '(have ruota 30 0)
+                           '(need bici 10 30)
+                           '(need bici 10 40))
+            '(need bici 5 8))
+#+end_src
+
+#+RESULTS:
+: ((bici (8 . 5)) (cerchio (35 . 10)) (raggio (35 . 400)) (ruota (38 . 10)) (telaio (6 . 5)))
+
+* Togliere è aggiungere
+
+Una cancellazione è un fatto come gli altri. Il suo delta ha quantità
+negative: ordini che non servono più.
+
+#+begin_src emacs-lisp
+(bici-delta (bici-aggiungi arsenale-empty '(need bici 10 30))
+            '(cancel (need bici 10 30)))
+#+end_src
+
+#+RESULTS:
+: ((bici (30 . -10)) (cerchio (25 . -20)) (raggio (25 . -800)) (ruota (28 . -20)) (telaio (28 . -10)))
+
+E lo stato torna quello di prima, qualunque cosa ci fosse:
+
+#+begin_src emacs-lisp
+(let ((stato (bici-aggiungi arsenale-empty
+                            '(have ruota 30 0)
+                            '(need bici 10 40))))
+  (equal (bici-aggiungi stato
+                        '(need bici 5 8)
+                        '(cancel (need bici 5 8)))
+         stato))
+#+end_src
+
+#+RESULTS:
+: t
+
+* Senza scorte e senza lotti, è lineare
+
+Il telaio non ha lotto. Se non ce n'è a scorta, ciò che un fabbisogno di
+telai cambia non dipende da ciò che c'era: è lo stesso dal niente e
+sopra altri cento.
+
+#+begin_src emacs-lisp
+(equal (bici-delta arsenale-empty '(need telaio 7 20))
+       (bici-delta (bici-aggiungi arsenale-empty '(need telaio 100 20))
+                   '(need telaio 7 20)))
+#+end_src
+
+#+RESULTS:
+: t
+
+Con il lotto no. Sette raggi dal niente ne ordinano cento; sopra altri
+sette non ne ordinano nessuno.
+
+#+begin_src emacs-lisp
+(list (bici-delta arsenale-empty '(need raggio 7 20))
+      (bici-delta (bici-aggiungi arsenale-empty '(need raggio 7 20))
+                  '(need raggio 7 20)))
+#+end_src
+
+#+RESULTS:
+: (((raggio (20 . 100))) nil)
+
+* Gli ordini di uno stato
+
+Di uno stato si chiedono gli ordini, alla data in cui arrivano:
+
+#+begin_src emacs-lisp
+(arsenale-orders (bici-aggiungi arsenale-empty
+                                '(have ruota 30 0)
+                                '(need bici 10 30)
+                                '(need bici 10 40)))
+#+end_src
+
+#+RESULTS:
+: ((bici (30 . 10) (40 . 10)) (cerchio (35 . 10)) (raggio (35 . 400)) (ruota (38 . 10)) (telaio (28 . 10) (38 . 10)))
+
+Sono la somma di tutti i delta, dal primo fatto in poi.

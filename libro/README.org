@@ -1,0 +1,51 @@
+#+title: Una galea al giorno
+#+subtitle: Un MRP in cui aggiungere un fabbisogno è già il calcolo
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+L'Arsenale è il cantiere dove Venezia costruiva le galee in serie: pezzi
+uguali, tenuti a magazzino, messi insieme lungo un canale. Qui c'è la
+stessa domanda, in piccolo: che cosa serve, quanto, e per quando.
+
+Arsenale è un MRP scritto sopra [[https://github.com/avit-io/sinopia][Sinopia]]: valori, un'operazione sola, e
+le leggi come test. Non passa una lista di fabbisogni per calcolare un
+piano. Parte dalla lista vuota, e ogni fabbisogno che si aggiunge dice
+che cosa cambia.
+
+* Un'idea sola
+
+#+begin_quote
+I fatti sono un gruppo, e la lista vuota è il suo zero. Aggiungere un
+fatto a uno stato dà lo stato dopo e ciò che cambia negli ordini; e ciò
+che cambia è a sua volta un piano.
+#+end_quote
+
+Il resto discende da qui: la scorta come fabbisogno negativo, la
+cancellazione come opposto, il calcolo da capo come caso particolare,
+la data al più presto come una domanda fatta al delta.
+
+* Come leggerlo
+
+Con Emacs aperto. Sotto ogni esempio c'è ciò che Emacs ha risposto
+(=#+RESULTS:=); non l'ha scritto nessuno a mano, e un test controlla che
+sia ancora vero. Con =C-c C-c= dentro un esempio lo valuti tu.
+
+L'esempio è uno solo, dall'inizio alla fine: una bicicletta. Due ruote e
+un telaio; una ruota, un cerchio e trentasei raggi, che si comprano a
+centinaia. Il tempo è un numero intero: un giorno.
+
+* I capitoli
+
+1. [[file:01-lista-vuota.org][La lista vuota]]: i fatti, la loro somma, e lo zero.
+2. [[file:02-distinta.org][La distinta]]: di che cosa è fatto ogni articolo, e in quanto tempo.
+3. [[file:03-netto.org][Il netto]]: i minimi ordini che coprono i fabbisogni.
+4. [[file:04-aggiungere.org][Aggiungere]]: l'operazione, e il delta che dà.
+5. [[file:05-tardi-presto.org][Al più tardi, al più presto]]: quando partire, e quando si può avere.
+6. [[file:06-script.org][Lo script]]: un fatto per riga, e una riga di Lisp per fatto.
+
+* Che cosa non è
+
+Non è uno schedulatore: ogni articolo si fa in qualunque quantità, e non
+c'è una capacità che metta due ordini in fila. Non tiene uno stato fra
+un giro e l'altro: lo stato è i fatti, sommati. E la distinta non è un
+fatto: è un parametro, e cambiarla vuol dire ripartire dalla lista
+vuota.

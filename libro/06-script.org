@@ -1,0 +1,138 @@
+#+title: Lo script
+#+property: header-args:emacs-lisp :lexical yes
+
+* Due file
+
+La distinta è un file con una lista sola, un articolo per voce:
+=(NOME GIORNI [PARTI [LOTTO]])=. I fatti sono un altro file, uno per
+riga. Qui i due file sono valori: lo script è un piano di Sinopia, e un
+piano si prova senza disco.
+
+#+begin_src emacs-lisp :results silent
+(defconst bici-file
+  '(("bici.eld" . "((bici 2 ((ruota . 2) (telaio . 1)))
+ (ruota 3 ((cerchio . 1) (raggio . 36)))
+ (telaio 10)
+ (cerchio 7)
+ (raggio 5 () 100))")
+    ("fatti.eld" . "; Si parte dalla lista vuota.
+(have ruota 30 0)
+(need bici 10 30)
+(need bici 10 40)
+(need bici 5 8)
+(cancel (need bici 10 30))
+"))
+  "I file del mondo in cui lo script è provato.")
+
+(defun bici-script (file &rest argomenti)
+  "Ciò che lo script vuol dire con ARGOMENTI: (USCITA ERRORE CODICE).
+FILE sono i file che trova: quelli di `bici-file', se è nil."
+  (seq-take (sinopia-effect-denote
+             (arsenale-script (sinopia-script-input :argv argomenti))
+             (list :files (append file bici-file)))
+            3))
+#+end_src
+
+* Una riga per fatto
+
+A ogni fatto esce una riga di Lisp, e per ultima =(done ORDINI)=.
+
+#+begin_src emacs-lisp :results output
+(princ (car (bici-script nil "--structure" "bici.eld" "fatti.eld")))
+#+end_src
+
+#+RESULTS:
+: (step (have ruota 30 0) (change nil))
+: (step (need bici 10 30) (earliest 12) (start 18) (change ((bici (30 . 10)) (telaio (28 . 10)))))
+: (step (need bici 10 40) (earliest 12) (start 28) (change ((bici (40 . 10)) (cerchio (35 . 10)) (raggio (35 . 400)) (ruota (38 . 10)) (telaio (38 . 10)))))
+: (step (need bici 5 8) (earliest 12) (start -4) (change ((bici (8 . 5)) (cerchio (35 . 10)) (raggio (35 . 400)) (ruota (38 . 10)) (telaio (6 . 5)))))
+: (step (cancel (need bici 10 30)) (change ((bici (30 . -10)) (cerchio (35 . -20)) (raggio (35 . -800)) (ruota (38 . -20)) (telaio (28 . -10)))))
+: (done ((bici (8 . 5) (40 . 10)) (telaio (6 . 5) (38 . 10))))
+
+=change= è il delta del [[file:04-aggiungere.org][capitolo 4]]. =earliest= e =start= sono quelli del
+[[file:05-tardi-presto.org][capitolo 5]]: il primo si dice di un fabbisogno, il secondo quando il fatto
+ordina qualcosa di più. Le cinque bici del giorno 8 sono in ritardo:
+=earliest= è dopo la data, e =start= è prima di oggi.
+
+* Oggi
+
+Oggi è il giorno 0, se non lo si dice. Con =--now= è un altro, e le date
+al più presto si spostano con lui:
+
+#+begin_src emacs-lisp :results output
+(princ (car (bici-script nil "--structure" "bici.eld" "--now" "20"
+                         "fatti.eld")))
+#+end_src
+
+#+RESULTS:
+: (step (have ruota 30 0) (change nil))
+: (step (need bici 10 30) (earliest 32) (start 18) (change ((bici (30 . 10)) (telaio (28 . 10)))))
+: (step (need bici 10 40) (earliest 32) (start 28) (change ((bici (40 . 10)) (cerchio (35 . 10)) (raggio (35 . 400)) (ruota (38 . 10)) (telaio (38 . 10)))))
+: (step (need bici 5 8) (earliest 32) (start -4) (change ((bici (8 . 5)) (cerchio (35 . 10)) (raggio (35 . 400)) (ruota (38 . 10)) (telaio (6 . 5)))))
+: (step (cancel (need bici 10 30)) (change ((bici (30 . -10)) (cerchio (35 . -20)) (raggio (35 . -800)) (ruota (38 . -20)) (telaio (28 . -10)))))
+: (done ((bici (8 . 5) (40 . 10)) (telaio (6 . 5) (38 . 10))))
+
+Gli ordini non cambiano: il piano al più tardi non sa che giorno è. Ma
+il giorno 20 anche le bici del 30 sono in ritardo: si possono avere il
+32, e il loro telaio sarebbe dovuto partire il 18.
+
+* Ogni riga si rilegge
+
+Ciò che esce è fatto di valori, da rileggere con =read=. I delta dei
+passi, sommati, sono gli ordini della fine:
+
+#+begin_src emacs-lisp :results value verbatim
+(let* ((uscita (car (bici-script nil "--structure" "bici.eld" "fatti.eld")))
+       (righe (seq-map (lambda (riga) (car (read-from-string riga)))
+                       (split-string uscita "\n" t)))
+       (delta (seq-map (lambda (passo) (cadr (assq 'change (cddr passo))))
+                       (butlast righe))))
+  (equal (seq-reduce #'arsenale-sum delta arsenale-none)
+         (cadr (car (last righe)))))
+#+end_src
+
+#+RESULTS:
+: t
+
+* Ciò che non si legge non si fa
+
+Un fatto su un articolo che la distinta non ha è rifiutato al bordo,
+prima di calcolare: niente in uscita, il perché sull'errore, e codice 2.
+
+#+begin_src emacs-lisp :results value verbatim
+(bici-script '(("fatti.eld" . "(need bici 10 30)\n(need barca 1 30)\n"))
+             "--structure" "bici.eld" "fatti.eld")
+#+end_src
+
+#+RESULTS:
+: ("" "fatti.eld: (not-a-fact (need barca 1 30))
+: " 2)
+
+Lo stesso per una distinta che non è una distinta:
+
+#+begin_src emacs-lisp :results value verbatim
+(bici-script '(("bici.eld" . "((ruota 3 ((cerchio . 1)))
+ (cerchio 7 ((ruota . 1))))"))
+             "--structure" "bici.eld" "fatti.eld")
+#+end_src
+
+#+RESULTS:
+: ("" "bici.eld: (cycle ruota)
+: " 2)
+
+* Eseguirlo
+
+In un checkout, con Sinopia accanto:
+
+#+begin_src sh :eval no
+make run ARGS='--structure esempio/bici.eld esempio/fatti.eld'
+#+end_src
+
+Con Nix, da dovunque:
+
+#+begin_src sh :eval no
+nix run github:avit-io/arsenale#arsenale -- --structure bici.eld fatti.eld
+#+end_src
+
+Senza il file dei fatti li legge dall'ingresso standard: un fatto per
+riga, da chiunque li scriva.

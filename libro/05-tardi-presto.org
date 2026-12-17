@@ -1,0 +1,157 @@
+#+title: Al più tardi, al più presto
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+La distinta è quella del [[file:02-distinta.org][capitolo 2]], con due funzioni per scrivere meno:
+=bici-aggiungi= dà lo stato dopo dei fatti, e =bici-delta= ciò che un
+fatto cambia.
+
+#+begin_src emacs-lisp :results silent
+(defconst bici-distinta
+  (pcase-exhaustive
+      (arsenale-structure
+       (list (arsenale-item 'bici 2 '((ruota . 2) (telaio . 1)))
+             (arsenale-item 'ruota 3 '((cerchio . 1) (raggio . 36)))
+             (arsenale-item 'telaio 10)
+             (arsenale-item 'cerchio 7)
+             (arsenale-item 'raggio 5 nil 100)))
+    (`(ok ,distinta) distinta))
+  "La distinta della bicicletta.")
+
+(defun bici-aggiungi (stato &rest fatti)
+  "Lo stato dopo FATTI, aggiunti uno alla volta a STATO."
+  (seq-reduce
+   (lambda (stato fatto)
+     (car (arsenale-add bici-distinta stato (arsenale-fact-ledger fatto))))
+   fatti stato))
+
+(defun bici-delta (stato fatto)
+  "Ciò che FATTO, aggiunto a STATO, cambia negli ordini."
+  (nth 1 (arsenale-add bici-distinta stato (arsenale-fact-ledger fatto))))
+#+end_src
+
+* Al più tardi è il piano
+
+Gli ordini sono i minimi che coprono, quindi ognuno arriva quando serve.
+Parte il suo lead time prima: =arsenale-releases= dà gli stessi ordini
+alla data in cui partono.
+
+#+begin_src emacs-lisp
+(arsenale-releases bici-distinta
+                   (bici-delta arsenale-empty '(need bici 10 30)))
+#+end_src
+
+#+RESULTS:
+: ((bici (28 . 10)) (cerchio (18 . 20)) (raggio (20 . 800)) (ruota (25 . 20)) (telaio (18 . 10)))
+
+Le bici partono il 28, le ruote il 25, i raggi il 20. Il telaio e il
+cerchio il 18: sono i primi.
+
+* Quanto si può aspettare
+
+=arsenale-start= è la prima partenza di un delta. Fino a quel giorno non
+c'è niente da fare.
+
+#+begin_src emacs-lisp
+(arsenale-start bici-distinta
+                (bici-delta arsenale-empty '(need bici 10 30)))
+#+end_src
+
+#+RESULTS:
+: 18
+
+Se un fatto non ordina niente di più, non c'è una partenza:
+
+#+begin_src emacs-lisp
+(arsenale-start bici-distinta
+                (bici-delta arsenale-empty '(have ruota 30 0)))
+#+end_src
+
+#+RESULTS:
+: nil
+
+* Al più presto è una domanda
+
+Oggi è il giorno 100. Una bici per quando si può avere? Dal niente, fra
+dodici giorni: il lead time cumulato.
+
+#+begin_src emacs-lisp
+(arsenale-earliest bici-distinta arsenale-empty 100 'bici 1)
+#+end_src
+
+#+RESULTS:
+: 112
+
+Con quattro ruote e due telai a scorta, due bici si montano e basta:
+
+#+begin_src emacs-lisp :results silent
+(defconst bici-scorta
+  (bici-aggiungi arsenale-empty '(have ruota 4 100) '(have telaio 2 100))
+  "Lo stato con quattro ruote e due telai, dal giorno 100.")
+#+end_src
+
+#+begin_src emacs-lisp
+(arsenale-earliest bici-distinta bici-scorta 100 'bici 2)
+#+end_src
+
+#+RESULTS:
+: 102
+
+La terza non ha il telaio. Dieci giorni per averlo, e due per montarla:
+
+#+begin_src emacs-lisp
+(arsenale-earliest bici-distinta bici-scorta 100 'bici 3)
+#+end_src
+
+#+RESULTS:
+: 112
+
+* Che cosa vuol dire in tempo
+
+Un fabbisogno è in tempo se aggiungerlo non ordina niente che sarebbe
+dovuto partire prima di oggi. =arsenale-earliest= è la prima data a cui
+lo è.
+
+#+begin_src emacs-lisp :results value table
+(seq-map (lambda (data)
+           (list data (arsenale-in-time-p bici-distinta arsenale-empty 100
+                                          `(need bici 1 ,data))))
+         '(108 110 111 112 113 120))
+#+end_src
+
+#+RESULTS:
+| 108 | nil |
+| 110 | nil |
+| 111 | nil |
+| 112 | t   |
+| 113 | t   |
+| 120 | t   |
+
+Chi è in tempo a una data lo è anche dopo. Un fabbisogno messo più tardi
+ordina di meno e più tardi, a ogni articolo della distinta: i cumulati
+degli ordini scendono tutti insieme. Per questo la prima data esiste, e
+si trova dimezzando fra oggi e il lead time cumulato.
+
+* Un fabbisogno in ritardo
+
+Tre bici per il giorno 108, con la scorta di prima. Si possono avere il
+112, e il telaio sarebbe dovuto partire il 96. Qui sotto: la data al più
+presto, la prima partenza, e tutte le partenze.
+
+#+begin_src emacs-lisp
+(let ((delta (bici-delta bici-scorta '(need bici 3 108))))
+  (list (arsenale-earliest bici-distinta bici-scorta 100 'bici 3)
+        (arsenale-start bici-distinta delta)
+        (arsenale-releases bici-distinta delta)))
+#+end_src
+
+#+RESULTS:
+: (112 96 ((bici (106 . 3)) (cerchio (96 . 2)) (raggio (98 . 100)) (ruota (103 . 2)) (telaio (96 . 1))))
+
+I quattro giorni di ritardo si leggono due volte: fra la data chiesta e
+quella possibile, e fra la partenza e oggi.
+
+* Che cosa guarda
+
+=arsenale-earliest= guarda ciò che il fabbisogno aggiunge. Se nello
+stato c'erano già ordini in ritardo, restano in ritardo e non li conta:
+sono di chi li ha chiesti.

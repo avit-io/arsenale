@@ -1,0 +1,98 @@
+#+title: Il netto
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+* Senza scorta, è ciò che serve
+
+Di un articolo si sa che cosa serve, data per data. Gli ordini sono i
+minimi che lo coprono. Se non c'è niente, sono i fabbisogni stessi:
+
+#+begin_src emacs-lisp
+(arsenale-net 1 '((10 . 5) (20 . 3)))
+#+end_src
+
+#+RESULTS:
+: ((10 . 5) (20 . 3))
+
+* Con la scorta, è ciò che manca
+
+Sei pezzi a scorta dal giorno 0 coprono i cinque del giorno 10, e uno
+dei tre del giorno 20. Si ordina il resto, per quando serve:
+
+#+begin_src emacs-lisp
+(arsenale-net 1 '((0 . -6) (10 . 5) (20 . 3)))
+#+end_src
+
+#+RESULTS:
+: ((20 . 2))
+
+Ciò che arriva dopo non copre ciò che serve prima. Cinque pezzi in
+arrivo il giorno 15 non servono al giorno 10; coprono il giorno 20, e ne
+avanzano due.
+
+#+begin_src emacs-lisp
+(arsenale-net 1 '((10 . 5) (15 . -5) (20 . 3)))
+#+end_src
+
+#+RESULTS:
+: ((10 . 5))
+
+* Il conto è sui cumulati
+
+Si sommano le quantità fino a ogni data: è il cumulato di ciò che serve.
+Il cumulato degli ordini è il più piccolo che non scende mai e che gli
+sta sopra. Più piccolo vuol dire più tardi: per questo ogni ordine
+arriva quando serve e non prima.
+
+* Il lotto
+
+I raggi si comprano a centinaia. Ne servono 720: se ne ordinano 800.
+
+#+begin_src emacs-lisp
+(arsenale-net 100 '((25 . 720)))
+#+end_src
+
+#+RESULTS:
+: ((25 . 800))
+
+Gli ottanta che avanzano coprono ciò che serve dopo:
+
+#+begin_src emacs-lisp
+(arsenale-net 100 '((25 . 720) (35 . 50)))
+#+end_src
+
+#+RESULTS:
+: ((25 . 800))
+
+Il cumulato degli ordini è ancora il più piccolo che sta sopra, ma fra
+i multipli del lotto.
+
+* Due volte è una volta
+
+Gli ordini che coprono degli ordini sono quegli ordini. È ciò che fa del
+netto una chiusura, e non un conto qualsiasi.
+
+#+begin_src emacs-lisp
+(let ((ordini (arsenale-net 100 '((0 . -150) (25 . 720) (35 . 50)))))
+  (list ordini (equal (arsenale-net 100 ordini) ordini)))
+#+end_src
+
+#+RESULTS:
+: (((25 . 600) (35 . 100)) t)
+
+* Non è lineare
+
+Il netto di una somma non è la somma dei netti: la scorta copre una
+volta sola.
+
+#+begin_src emacs-lisp
+(let ((scorta '((0 . -6))) (serve '((10 . 5))))
+  (list (arsenale-net 1 (arsenale-profile-sum scorta serve))
+        (arsenale-profile-sum (arsenale-net 1 scorta)
+                              (arsenale-net 1 serve))))
+#+end_src
+
+#+RESULTS:
+: (nil ((10 . 5)))
+
+È il solo punto di tutto Arsenale che non lo sia. Per questo ciò che un
+fatto cambia dipende da ciò che c'era già.

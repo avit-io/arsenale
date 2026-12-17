@@ -1,0 +1,124 @@
+#+title: La lista vuota
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+* Un fatto è un valore
+
+Servono dieci biciclette per il giorno 30. È un fatto, e un fatto è una
+lista che si legge:
+
+#+begin_src emacs-lisp
+(arsenale-fact-need 'bici 10 30)
+#+end_src
+
+#+RESULTS:
+: (need bici 10 30)
+
+Ci sono tre modi di dirne uno: =need=, serve; =have=, c'è; =cancel=, ciò
+che era stato detto non vale più.
+
+#+begin_src emacs-lisp
+(list (arsenale-fact-have 'ruota 30 0)
+      (arsenale-fact-cancel (arsenale-fact-need 'bici 10 30)))
+#+end_src
+
+#+RESULTS:
+: ((have ruota 30 0) (cancel (need bici 10 30)))
+
+Scritto a mano è lo stesso valore, e da qui in poi i fatti sono scritti
+così:
+
+#+begin_src emacs-lisp
+(equal (arsenale-fact-need 'bici 10 30) '(need bici 10 30))
+#+end_src
+
+#+RESULTS:
+: t
+
+* Che cosa dice un fatto
+
+Un fatto dice un /libro/: per ogni articolo, le quantità alle loro date.
+
+#+begin_src emacs-lisp
+(arsenale-fact-ledger '(need bici 10 30))
+#+end_src
+
+#+RESULTS:
+: ((bici (30 . 10)))
+
+Ciò che c'è è una quantità negativa. La scorta non è un'altra cosa
+rispetto al fabbisogno: è un fabbisogno ripreso.
+
+#+begin_src emacs-lisp
+(arsenale-fact-ledger '(have ruota 30 0))
+#+end_src
+
+#+RESULTS:
+: ((ruota (0 . -30)))
+
+* La somma
+
+Due libri si sommano. Alla stessa data le quantità si sommano; gli
+articoli e le date restano in ordine.
+
+#+begin_src emacs-lisp
+(seq-reduce #'arsenale-sum
+            (seq-map #'arsenale-fact-ledger
+                     '((need bici 10 30) (need bici 5 30) (need bici 2 12)))
+            arsenale-none)
+#+end_src
+
+#+RESULTS:
+: ((bici (12 . 2) (30 . 15)))
+
+Un libro ha una forma sola: ordinato, e senza zeri. Per questo due libri
+che dicono lo stesso sono =equal=, in qualunque ordine siano stati
+sommati.
+
+#+begin_src emacs-lisp
+(let ((a (arsenale-fact-ledger '(need bici 10 30)))
+      (b (arsenale-fact-ledger '(have ruota 30 0))))
+  (equal (arsenale-sum a b) (arsenale-sum b a)))
+#+end_src
+
+#+RESULTS:
+: t
+
+* Lo zero
+
+Il libro che non dice niente è la lista vuota.
+
+#+begin_src emacs-lisp
+arsenale-none
+#+end_src
+
+#+RESULTS:
+: nil
+
+Sommata, non cambia niente:
+
+#+begin_src emacs-lisp
+(arsenale-sum arsenale-none (arsenale-fact-ledger '(need bici 10 30)))
+#+end_src
+
+#+RESULTS:
+: ((bici (30 . 10)))
+
+* L'opposto
+
+Ogni libro ha il suo opposto, e la loro somma è la lista vuota. Una
+cancellazione è questo, e niente di più:
+
+#+begin_src emacs-lisp
+(let ((detto (arsenale-fact-ledger '(need bici 10 30)))
+      (ripreso (arsenale-fact-ledger '(cancel (need bici 10 30)))))
+  (list ripreso (arsenale-sum detto ripreso)))
+#+end_src
+
+#+RESULTS:
+: (((bici (30 . -10))) nil)
+
+I fabbisogni da soli si possono solo sommare. Dando a ognuno il suo
+opposto diventano un gruppo: è la costruzione di Grothendieck. Serve a
+una cosa precisa: ciò che cambia in un piano, quando si aggiunge o si
+toglie un fatto, è un libro anche lui, con quantità di tutti e due i
+segni. Lo si vede nel [[file:04-aggiungere.org][capitolo 4]].

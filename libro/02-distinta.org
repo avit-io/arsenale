@@ -1,0 +1,108 @@
+#+title: La distinta
+#+property: header-args:emacs-lisp :results value verbatim :lexical yes
+
+* Un articolo
+
+Un articolo ha un nome, i giorni che ci vogliono per farlo o comprarlo,
+le parti di cui è fatto con la quantità di ciascuna, e il lotto a cui si
+ordina.
+
+#+begin_src emacs-lisp
+(arsenale-item 'ruota 3 '((cerchio . 1) (raggio . 36)))
+#+end_src
+
+#+RESULTS:
+: (ruota 3 ((cerchio . 1) (raggio . 36)) 1)
+
+Senza parti è un articolo che si compra; senza lotto, il lotto è 1.
+
+#+begin_src emacs-lisp
+(arsenale-item 'raggio 5 nil 100)
+#+end_src
+
+#+RESULTS:
+: (raggio 5 nil 100)
+
+* La distinta è un risultato
+
+=arsenale-structure= prende gli articoli e li controlla. Se va bene
+risponde =(ok ARTICOLI)=, con ogni articolo prima delle sue parti: è
+l'ordine in cui si pianificano.
+
+#+begin_src emacs-lisp
+(arsenale-structure
+ (list (arsenale-item 'raggio 5 nil 100)
+       (arsenale-item 'cerchio 7)
+       (arsenale-item 'telaio 10)
+       (arsenale-item 'ruota 3 '((cerchio . 1) (raggio . 36)))
+       (arsenale-item 'bici 2 '((ruota . 2) (telaio . 1)))))
+#+end_src
+
+#+RESULTS:
+: (ok ((bici 2 ((ruota . 2) (telaio . 1)) 1) (ruota 3 ((cerchio . 1) (raggio . 36)) 1) (telaio 10 nil 1) (cerchio 7 nil 1) (raggio 5 nil 100)))
+
+Se no, dice perché. Un articolo fatto di sé stesso non si pianifica:
+
+#+begin_src emacs-lisp
+(arsenale-structure (list (arsenale-item 'ruota 3 '((cerchio . 1)))
+                          (arsenale-item 'cerchio 7 '((ruota . 1)))))
+#+end_src
+
+#+RESULTS:
+: (err (cycle ruota))
+
+E una parte che nessuno ha detto non c'è:
+
+#+begin_src emacs-lisp
+(arsenale-structure (list (arsenale-item 'bici 2 '((ruota . 2)))))
+#+end_src
+
+#+RESULTS:
+: (err (unknown-part bici ruota))
+
+* La bicicletta
+
+È la distinta di tutto il libro.
+
+#+begin_src emacs-lisp :results silent
+(defconst bici-distinta
+  (pcase-exhaustive
+      (arsenale-structure
+       (list (arsenale-item 'bici 2 '((ruota . 2) (telaio . 1)))
+             (arsenale-item 'ruota 3 '((cerchio . 1) (raggio . 36)))
+             (arsenale-item 'telaio 10)
+             (arsenale-item 'cerchio 7)
+             (arsenale-item 'raggio 5 nil 100)))
+    (`(ok ,distinta) distinta))
+  "La distinta della bicicletta.")
+#+end_src
+
+* Il lead time cumulato
+
+Da niente a una bicicletta ci vogliono i giorni del cammino più lungo
+giù per la distinta: il telaio, dieci giorni, e due per montarla.
+
+#+begin_src emacs-lisp
+(arsenale-lead bici-distinta 'bici)
+#+end_src
+
+#+RESULTS:
+: 12
+
+Una ruota ne vuole dieci: il cerchio, sette giorni, e tre per montarla.
+Articolo per articolo:
+
+#+begin_src emacs-lisp :results value table
+(seq-map (lambda (nome) (list nome (arsenale-lead bici-distinta nome)))
+         (seq-map #'car bici-distinta))
+#+end_src
+
+#+RESULTS:
+| bici    | 12 |
+| telaio  | 10 |
+| ruota   | 10 |
+| raggio  |  5 |
+| cerchio |  7 |
+
+Qui l'algebra è un'altra: non si somma lungo le parti, si prende il
+massimo, e lungo il cammino si somma. È (max, +). La quantità non c'entra.
