@@ -27,10 +27,7 @@ run:
 libro:
 	$(EMACS) --batch -Q -L $(SINOPIA) -L lisp -l tools/libro.el -f arsenale-libro-update
 
-# The site, in _build/arsenale: the book, a page a chapter, with Org's own HTML export
-# (tools/sito.el), in the colours of Ocra, which ocra writes.
+# The site, in _build/arsenale: the book, a page a chapter, as Ocra writes a folder of Org.
 site:
-	mkdir -p _build/arsenale
-	$(EMACS) --batch -Q -L $(OCRA) -l ocra -f ocra-batch css > _build/arsenale/ocra.css
-	$(EMACS) --batch -Q -l tools/sito.el -f arsenale-sito-build
+	$(EMACS) --batch -Q -L $(OCRA) -l ocra-libro -f ocra-libro-batch libro _build/arsenale
 	@echo "Open _build/arsenale/index.html"

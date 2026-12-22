@@ -116,7 +116,7 @@ Sono in `test/arsenale-test.el`, su casi generati (`sinopia-law`):
 make test       # le leggi, come test di ERT
 make compile    # nessun avviso passa
 make libro      # rivaluta gli esempi del libro
-make site       # il libro come sito, in _build/arsenale (i colori sono di ../ocra)
+make site       # il libro come sito, in _build/arsenale (lo scrive ../ocra)
 make run ARGS='--structure esempio/bici.eld esempio/fatti.eld'
 nix flake check # tutto, da zero
 ```

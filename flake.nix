@@ -34,21 +34,9 @@
         loadPath = [ ./lisp ];
       };
 
-      # The site: the book (libro/), a page a chapter, with Org's own HTML export, in the colours
-      # of Ocra (make site). Nothing is evaluated: the answers are in the files.
-      site = pkgs.runCommand "arsenale-site"
-        {
-          nativeBuildInputs = [ pkgs.emacs-nox pkgs.gnumake ];
-          src = pkgs.lib.fileset.toSource {
-            root = ./.;
-            fileset = pkgs.lib.fileset.unions [ ./libro ./site ./tools/sito.el ./Makefile ];
-          };
-        } ''
-        export HOME=$TMPDIR
-        cp -r $src src && chmod -R u+w src && cd src
-        make site OCRA=${ocra}/lisp
-        cp -r _build/arsenale $out
-      '';
+      # The site: the book (libro/), a page a chapter, as Ocra writes a folder of Org. Nothing is
+      # evaluated: the answers are in the files.
+      site = import "${ocra}/nix/libro.nix" pkgs { name = "arsenale"; src = ./libro; };
     in
     {
       # (require 'arsenale) in one's own Emacs: emacs.pkgs.withPackages (epkgs: [ epkgs.arsenale ]).
