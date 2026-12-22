@@ -1,6 +1,7 @@
 #+title: Una galea al giorno
 #+subtitle: Un MRP in cui aggiungere un fabbisogno è già il calcolo
 #+property: header-args:emacs-lisp :results value verbatim :lexical yes
+#+repository: https://github.com/avit-io/arsenale
 
 L'Arsenale è il cantiere dove Venezia costruiva le galee in serie: pezzi
 uguali, tenuti a magazzino, messi insieme lungo un canale. Qui c'è la
