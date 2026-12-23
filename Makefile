@@ -10,7 +10,8 @@ OCRA    ?= ../ocra/lisp
 
 # The laws, as tests of ERT.
 test:
-	$(EMACS) --batch -Q -L $(SINOPIA) -L lisp -l test/arsenale-test.el -f ert-run-tests-batch-and-exit
+	$(EMACS) --batch -Q -L $(SINOPIA) -L lisp -l $(SINOPIA)/../tools/good-parts.el \
+	  -l test/arsenale-test.el -f ert-run-tests-batch-and-exit
 
 # No warning is let through.
 compile:

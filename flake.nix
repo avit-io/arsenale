@@ -5,8 +5,10 @@
   inputs.nixpkgs.follows = "sinopia/nixpkgs";
   # Ocra, for the colours of the site: the one Sinopia has.
   inputs.ocra.follows = "sinopia/ocra";
+  # Taccuino: the skills taken from others, written in .agents/skills and checked. It has no inputs.
+  inputs.taccuino.url = "github:avit-io/taccuino";
 
-  outputs = { self, nixpkgs, sinopia, ocra }:
+  outputs = { self, nixpkgs, sinopia, ocra, taccuino }:
     let
       # ponytail: x86_64-linux only, like Sinopia; genAttrs over systems when needed.
       system = "x86_64-linux";
@@ -37,6 +39,13 @@
       # The site: the book (libro/), a page a chapter, as Ocra writes a folder of Org. Nothing is
       # evaluated: the answers are in the files.
       site = import "${ocra}/nix/libro.nix" pkgs { name = "arsenale"; src = ./libro; };
+
+      # The skills for who works here, those of Sinopia: how code is written, and how it is changed.
+      # nix run .#skills writes them in .agents/skills.
+      skills = taccuino.lib.compose pkgs {
+        root = ./.;
+        from = { inherit (sinopia.lib.skills) good-parts law-first refactoring; };
+      };
     in
     {
       # (require 'arsenale) in one's own Emacs: emacs.pkgs.withPackages (epkgs: [ epkgs.arsenale ]).
@@ -50,10 +59,14 @@
         inherit arsenale;
         # nix build .#site → the book as a site (https://avit-io.github.io/arsenale/)
         inherit site;
+        # nix run .#skills → the skills of others, as flake.lock has them, in .agents/skills
+        skills = skills.program;
       };
 
       checks.${system} = {
         inherit site;
+        # The skills in the repository are those of flake.lock.
+        skills = skills.check;
 
         # No warning is let through, the laws as tests, and the book's examples evaluated again.
         lisp = pkgs.runCommand "arsenale-test-lisp"
@@ -69,7 +82,8 @@
           emacs --batch -Q -L lisp --eval '(setq byte-compile-error-on-warn t)' \
             -f batch-byte-compile lisp/*.el
           rm -f lisp/*.elc
-          emacs --batch -Q -L lisp -l test/arsenale-test.el -f ert-run-tests-batch-and-exit
+          emacs --batch -Q -L lisp -l ${sinopia}/tools/good-parts.el \
+            -l test/arsenale-test.el -f ert-run-tests-batch-and-exit
           touch $out
         '';
 

@@ -4,7 +4,8 @@
 ;; The laws say the algebra: the ledgers are a group, the orders are a hull of the needs, and
 ;; adding is an action of the group on the states.  Then one example, a bicycle, where an
 ;; example says more.
-;;   emacs --batch -Q -L ../sinopia/lisp -L lisp -l test/arsenale-test.el -f ert-run-tests-batch-and-exit
+;;   emacs --batch -Q -L ../sinopia/lisp -L lisp -l ../sinopia/tools/good-parts.el \
+;;     -l test/arsenale-test.el -f ert-run-tests-batch-and-exit
 
 ;;; Code:
 
@@ -371,17 +372,12 @@ LOT generates the lots: 1, 2 or 3, if not given."
   (should (equal (nth 2 (arsenale-test--script '("--structure" "bike.eld" "--now" "soon" "facts"))) 2)))
 
 (ert-deftest arsenale-keeps-to-the-good-parts ()
-  "Arsenale is written in the subset of Emacs Lisp that Sinopia is: see its tools/good-parts.el.
-The check is Sinopia's, found beside its lisp/; without it there the test is skipped."
-  (let ((check (seq-some (lambda (directory)
-                           (let ((file (expand-file-name "../tools/good-parts.el" directory)))
-                             (and (file-exists-p file) file)))
-                         load-path)))
-    (skip-unless check)
-    (load check nil t)
-    (should (equal (seq-mapcat (intern "sinopia-good-parts-check-file")
-                               (directory-files (expand-file-name "lisp" arsenale-test--root) t "\\.el\\'"))
-                   nil))))
+  "Arsenale is written in the subset of Emacs Lisp of Sinopia's tools/good-parts.el.
+The check is Sinopia's, and is loaded from there: without it this is skipped."
+  (skip-unless (fboundp 'sinopia-good-parts-check-file))
+  (should (equal (seq-mapcat #'sinopia-good-parts-check-file
+                             (directory-files (expand-file-name "lisp" arsenale-test--root) t "\\.el\\'"))
+                 nil)))
 
 ;;;; The book
 
