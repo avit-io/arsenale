@@ -82,7 +82,8 @@
           emacs --batch -Q -L lisp --eval '(setq byte-compile-error-on-warn t)' \
             -f batch-byte-compile lisp/*.el
           rm -f lisp/*.elc
-          emacs --batch -Q -L lisp -l test/arsenale-test.el -f ert-run-tests-batch-and-exit
+          emacs --batch -Q -L lisp -l ${sinopia}/tools/good-parts.el \
+            -l test/arsenale-test.el -f ert-run-tests-batch-and-exit
           touch $out
         '';
 
