@@ -108,11 +108,12 @@ They are added at NOW, in STRUCTURE.  A step for each fact, and last
 (defun arsenale-script--read (path reader)
   "The steps that read the file at PATH with READER, from its text to a result.
 They give the value, or say why there is none and leave with 2: nothing is done."
-  (sinopia-steps
-    (use read (sinopia-steps-effect #'sinopia-effect-read path))
-    (pcase (pcase read (`(ok ,text) (funcall reader text)) (err err))
-      (`(ok ,value) (done value))
-      (`(err ,reason) (fail (format "%s: %S" path reason) 2)))))
+  (sinopia-steps-use
+   (sinopia-steps-effect #'sinopia-effect-read path)
+   (lambda (read)
+     (pcase (pcase read (`(ok ,text) (funcall reader text)) (err err))
+       (`(ok ,value) (sinopia-steps-done value))
+       (`(err ,reason) (sinopia-steps-fail (format "%s: %S" path reason) 2))))))
 
 (defun arsenale-script (input)
   "The plan of the script arsenale for INPUT."
@@ -122,13 +123,17 @@ They give the value, or say why there is none and leave with 2: nothing is done.
           (guard (string-match-p "\\`-?[0-9]+\\'" (alist-get 'now options "0")))
           (guard (null (cdr files))))
      (sinopia-steps-plan
-      (sinopia-steps
-        (use structure (arsenale-script--read (alist-get 'structure options) #'arsenale-script-structure))
-        (use facts (arsenale-script--read (or (car files) sinopia-effect-stdin)
-                                          (lambda (text) (arsenale-script-facts structure text))))
-        (sinopia-steps-of
-         (seq-map (lambda (line) (sinopia-effect-out (format "%S\n" line)))
-                  (arsenale-script-steps structure (string-to-number (alist-get 'now options "0")) facts))))))
+      (sinopia-steps-use
+       (arsenale-script--read (alist-get 'structure options) #'arsenale-script-structure)
+       (lambda (structure)
+         (sinopia-steps-use
+          (arsenale-script--read (or (car files) sinopia-effect-stdin)
+                                 (lambda (text) (arsenale-script-facts structure text)))
+          (lambda (facts)
+            (sinopia-steps-of
+             (seq-map (lambda (line) (sinopia-effect-out (format "%S\n" line)))
+                      (arsenale-script-steps structure (string-to-number (alist-get 'now options "0"))
+                                             facts)))))))))
     (_ (arsenale-script--usage))))
 
 (provide 'arsenale-script)
